@@ -65,23 +65,23 @@ export default function HomePage() {
                   </a>
                 </div>
 
-                {/* Stats Row */}
-                <div className="pt-8 border-t border-slate-100 grid grid-cols-3 gap-6 max-w-md">
+                {/* Highlights Row */}
+                <div className="pt-8 border-t border-slate-200/70 grid grid-cols-3 gap-6 max-w-lg">
                   <div>
-                    <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 tracking-tight block">
-                      15
+                    <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight block">
+                      Timed
                     </span>
-                    <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
-                      Mock tests
+                    <span className="text-[11px] sm:text-xs text-slate-500 font-medium block mt-1">
+                      Real exam simulation
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 tracking-tight block">
-                      81
+                    <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight block">
+                      Targeted
                     </span>
-                    <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
-                      Practice questions
+                    <span className="text-[11px] sm:text-xs text-slate-500 font-medium block mt-1">
+                      Course &amp; semester fit
                     </span>
                   </div>
 
@@ -89,7 +89,7 @@ export default function HomePage() {
                     <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight block">
                       Instant
                     </span>
-                    <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
+                    <span className="text-[11px] sm:text-xs text-slate-500 font-medium block mt-1">
                       Scoring &amp; review
                     </span>
                   </div>
