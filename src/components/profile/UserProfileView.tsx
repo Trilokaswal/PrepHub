@@ -148,7 +148,6 @@ export const UserProfileView: React.FC = () => {
   // Derived KPI Statistics strictly filtered to this authenticated user
   const userAttempts = useMemo(() => {
     if (!user) return [];
-    if (user.role === 'teacher') return attempts;
     const userEmail = (user.email || '').toLowerCase().trim();
     const userId = user.id;
     const userRoll = (user.universityRoll || '').toLowerCase().trim();
@@ -388,8 +387,6 @@ export const UserProfileView: React.FC = () => {
     );
   }
 
-  const isTeacher = user.role === 'teacher';
-
   return (
     <div className="min-h-screen bg-transparent flex flex-col font-sans text-slate-900 selection:bg-[#E14D45]/15 selection:text-[#E14D45]">
       {/* Top Navbar */}
@@ -434,14 +431,10 @@ export const UserProfileView: React.FC = () => {
                     {user.name}
                   </h1>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase ${
-                      isTeacher
-                        ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                    }`}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase bg-emerald-100 text-emerald-800 border border-emerald-200"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>{isTeacher ? 'Verified Educator' : 'Enrolled Student'}</span>
+                    <span>Enrolled Student</span>
                   </span>
                 </div>
 
@@ -488,25 +481,14 @@ export const UserProfileView: React.FC = () => {
 
             {/* Right: Quick Action Buttons */}
             <div className="flex items-center gap-3 shrink-0">
-              {isTeacher ? (
-                <Link
-                  href="/teacher"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#15233E] hover:bg-[#1E2F52] text-white text-xs font-bold tracking-tight shadow-xs transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  <Briefcase className="w-4 h-4" />
-                  <span>Educator Dashboard</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
-              ) : (
-                <Link
-                  href="/courses"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E14D45] hover:bg-[#CC3F37] text-white text-xs font-bold tracking-tight shadow-xs transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Resume Syllabus</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
+              <Link
+                href="/courses"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E14D45] hover:bg-[#CC3F37] text-white text-xs font-bold tracking-tight shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Resume Syllabus</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
 
@@ -838,34 +820,6 @@ export const UserProfileView: React.FC = () => {
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
-
-              {/* Educator Fast Card (if teacher) */}
-              {isTeacher && (
-                <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-[#E14D45]" />
-                    <span>Educator Portal Tools</span>
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    You have educator privileges. Manage question blueprints, publish exams, and grade subjective questions.
-                  </p>
-                  <div className="pt-2 flex flex-col gap-2">
-                    <Link
-                      href="/teacher"
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                    >
-                      <span>Teacher Dashboard</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                    <Link
-                      href="/teacher/grading"
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium"
-                    >
-                      <span>Review Grading Queue</span>
-                    </Link>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         )}

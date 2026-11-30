@@ -18,18 +18,8 @@ export async function middleware(request: NextRequest) {
   const { supabaseResponse, user: supabaseUser } = await updateSession(request);
 
   const isAuthenticated = hasLocalAuth || Boolean(supabaseUser);
-  const isTeacher =
-    isAuthenticated &&
-    (userRole === 'teacher' || (supabaseUser?.user_metadata?.role === 'teacher'));
 
-  // 3. Protect /teacher workspace
-  if (pathname.startsWith('/teacher') && !pathname.startsWith('/teacher/login')) {
-    if (!isTeacher) {
-      return NextResponse.redirect(new URL('/teacher/login', request.url));
-    }
-  }
-
-  // 4. Protect platform study, exam & profile routes
+  // 3. Protect platform study, exam & profile routes
   if (
     pathname.startsWith('/courses') ||
     pathname.startsWith('/test') ||
@@ -49,7 +39,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/teacher/:path*',
     '/student/:path*',
     '/courses',
     '/courses/:path*',

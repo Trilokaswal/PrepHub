@@ -4,8 +4,13 @@ import { createClient } from '@/lib/supabase/server';
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  // if "next" is in param, use it as the redirect destination
-  const next = searchParams.get('next') ?? '/courses';
+  const rawNext = searchParams.get('next') ?? '/courses';
+  const isSafeNext =
+    rawNext.startsWith('/') &&
+    !rawNext.startsWith('//') &&
+    !rawNext.startsWith('/admin') &&
+    !rawNext.startsWith('/question-bank');
+  const next = isSafeNext ? rawNext : '/courses';
 
   if (code) {
     const supabase = await createClient();

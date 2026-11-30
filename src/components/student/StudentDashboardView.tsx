@@ -785,7 +785,7 @@ export const StudentDashboardView: React.FC = () => {
             {selectedAttempt.subjectiveAnswers && selectedAttempt.subjectiveAnswers.length > 0 && (
               <div className="space-y-3 pt-2">
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                  Subjective Answers & Teacher Evaluation
+                  Subjective Answers &amp; Evaluation
                 </h4>
                 {selectedAttempt.subjectiveAnswers.map((sub, idx) => (
                   <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">

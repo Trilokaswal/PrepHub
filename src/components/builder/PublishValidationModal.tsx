@@ -149,11 +149,11 @@ export const PublishValidationModal: React.FC<PublishValidationModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isValid ? 'Ready to Publish Test?' : 'Cannot Publish: Incomplete Questions'}
+      title={isValid ? 'Ready to Post to Question Bank?' : 'Cannot Post: Incomplete Questions'}
       description={
         isValid
           ? 'All question definitions and scoring rules have passed validation.'
-          : 'Please address the following items before making this test live for students.'
+          : 'Please address the following items before posting these questions to the Question Bank.'
       }
       maxWidth="md"
     >
@@ -167,7 +167,7 @@ export const PublishValidationModal: React.FC<PublishValidationModalProps> = ({
                   Validation Successful ({questions.length} questions)
                 </p>
                 <p className="text-emerald-800 mt-0.5 leading-relaxed">
-                  Every question includes complete statements, valid scoring criteria, and required answer definitions. Publishing will mark this test as live and accessible to students.
+                  Every question includes complete statements, valid scoring criteria, and required answer definitions. Confirming will post these questions directly into the Question Bank on the platform.
                 </p>
               </div>
             </div>
@@ -191,7 +191,7 @@ export const PublishValidationModal: React.FC<PublishValidationModalProps> = ({
                   onClose();
                 }}
               >
-                Confirm & Publish
+                Confirm &amp; Post to Question Bank
               </Button>
             </div>
           </div>

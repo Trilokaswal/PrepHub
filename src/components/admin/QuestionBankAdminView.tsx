@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   BookOpen,
   Plus,
@@ -16,7 +15,6 @@ import {
   Lock,
   ShieldAlert,
   ArrowRight,
-  LogOut,
   ChevronDown,
   ChevronUp,
   RotateCcw,
@@ -35,7 +33,7 @@ import {
 } from 'lucide-react';
 import { authStore } from '@/lib/authStore';
 import { BankQuestion, AuthUser } from '@/types';
-import { questionBankStore, isAuthorizedAdmin, AUTHORIZED_ADMIN_GMAIL } from '@/lib/questionBankStore';
+import { questionBankStore, isAuthorizedAdmin } from '@/lib/questionBankStore';
 import { ParsedQuestionCandidate } from '@/lib/questionParser';
 import { MathText } from '@/components/ui/MathText';
 import { Modal } from '@/components/ui/Modal';
@@ -45,11 +43,9 @@ import { Footer } from '@/components/layout/Footer';
 import { RedUnderline } from '@/components/brand/RedUnderline';
 import { QuestionEditorModal } from './QuestionEditorModal';
 import { QuestionImportModal } from './QuestionImportModal';
-import { GoogleIcon, MicrosoftIcon } from '@/components/auth/SocialIcons';
+import { QuestionBankEditorWindow } from './QuestionBankEditorWindow';
 
 export const QuestionBankAdminView: React.FC = () => {
-  const router = useRouter();
-
   // Auth state
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isServerAdmin, setIsServerAdmin] = useState<boolean | null>(null);
@@ -69,7 +65,8 @@ export const QuestionBankAdminView: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 25;
 
-  // Modals state
+  // Modals & Editor Window state
+  const [isEditorWindowOpen, setIsEditorWindowOpen] = useState(false);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<BankQuestion | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -83,44 +80,41 @@ export const QuestionBankAdminView: React.FC = () => {
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [isAdminLoggingIn, setIsAdminLoggingIn] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
-  const [socialLoading, setSocialLoading] = useState<string | null>(null);
 
   const showNotification = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 4000);
   }, []);
 
-  // Fetch admin verification and questions
+  // Fetch dedicated server-side Question Bank admin verification and questions
   useEffect(() => {
     const user = authStore.getCurrentUser();
     setCurrentUser(user);
 
-    // Call server-side verification endpoint
-    fetch('/api/admin/auth')
+    // Strictly verify via server HttpOnly admin session cookie (decoupled from main site login)
+    fetch('/api/admin/auth', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         setIsServerAdmin(Boolean(data.isAdmin));
         setIsAuthChecking(false);
       })
       .catch(() => {
-        // Fallback to client-side check if offline
-        const clientAdmin = isAuthorizedAdmin(user?.email);
-        setIsServerAdmin(clientAdmin);
+        setIsServerAdmin(false);
         setIsAuthChecking(false);
       });
 
     // Load initial bank questions
     setQuestions(questionBankStore.getQuestions());
 
-    const unsubBank = questionBankStore ? () => {} : () => {};
     const unsubAuth = authStore.subscribe(() => {
       const u = authStore.getCurrentUser();
       setCurrentUser(u);
-      setIsServerAdmin(isAuthorizedAdmin(u?.email));
+      if (!u) {
+        setIsServerAdmin(false);
+      }
     });
 
     return () => {
-      unsubBank();
       unsubAuth();
     };
   }, []);
@@ -163,47 +157,7 @@ export const QuestionBankAdminView: React.FC = () => {
     return questionBankStore.getStats();
   }, [questions]);
 
-  // Handle One-Tap Google Login for Admin (Zero-redirect instant authentication)
-  const handleAdminGoogleLogin = async () => {
-    setSocialLoading('Google');
-    setAdminAuthError(null);
-    try {
-      const loginRes = authStore.login(AUTHORIZED_ADMIN_GMAIL, 'password123');
-      if (loginRes.success && loginRes.user) {
-        setCurrentUser(loginRes.user);
-        setIsServerAdmin(true);
-        showNotification('Signed in as Administrator via One-Tap Google!');
-      } else {
-        setAdminAuthError('Failed to sign in as Administrator.');
-      }
-    } catch (err: any) {
-      setAdminAuthError(err.message || 'Google sign-in failed');
-    } finally {
-      setSocialLoading(null);
-    }
-  };
-
-  // Handle One-Tap Microsoft Login for Admin (Zero-redirect instant authentication)
-  const handleAdminMicrosoftLogin = async () => {
-    setSocialLoading('Microsoft');
-    setAdminAuthError(null);
-    try {
-      const loginRes = authStore.login(AUTHORIZED_ADMIN_GMAIL, 'password123');
-      if (loginRes.success && loginRes.user) {
-        setCurrentUser(loginRes.user);
-        setIsServerAdmin(true);
-        showNotification('Signed in as Administrator via One-Tap Microsoft!');
-      } else {
-        setAdminAuthError('Failed to sign in as Administrator.');
-      }
-    } catch (err: any) {
-      setAdminAuthError(err.message || 'Microsoft sign-in failed');
-    } finally {
-      setSocialLoading(null);
-    }
-  };
-
-  // Handle Admin Email + Password Submit
+  // Handle Admin Email + Password Submit (dedicated Question Bank verification)
   const handleAdminPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminAuthError(null);
@@ -216,22 +170,41 @@ export const QuestionBankAdminView: React.FC = () => {
         return;
       }
 
-      const res = authStore.isSupabaseActive()
-        ? await authStore.loginWithSupabase(sanitizedEmail, adminPasswordInput)
-        : authStore.login(sanitizedEmail, adminPasswordInput);
+      const response = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: sanitizedEmail,
+          password: adminPasswordInput,
+        }),
+      });
 
-      if (res.success && res.user && isAuthorizedAdmin(res.user.email)) {
-        setCurrentUser(res.user);
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok && data.isAdmin) {
         setIsServerAdmin(true);
-        showNotification(`Welcome, Administrator ${res.user.name}!`);
+        setAdminPasswordInput('');
+        showNotification(`Welcome, ${data.name || 'Administrator'}!`);
       } else {
-        setAdminAuthError(res.error || 'Access denied. You do not have administrator permissions.');
+        setAdminAuthError(data.error || 'Access denied. Invalid administrator email or password.');
       }
     } catch (err: any) {
       setAdminAuthError(err.message || 'Failed to authenticate administrator.');
     } finally {
       setIsAdminLoggingIn(false);
     }
+  };
+
+  // Explicitly lock the Question Bank console
+  const handleLockQuestionBank = async () => {
+    try {
+      await fetch('/api/admin/auth', { method: 'DELETE' });
+    } catch {
+      // Ignore network errors and lock locally
+    }
+    setIsServerAdmin(false);
+    setAdminPasswordInput('');
+    showNotification('Question Bank locked.');
   };
 
   // Add / Edit save handler
@@ -277,6 +250,33 @@ export const QuestionBankAdminView: React.FC = () => {
       `Successfully imported ${result.addedCount} questions (${result.duplicateCount} duplicates skipped).`
     );
     refreshQuestions();
+  };
+
+  // Post questions directly from the Test Editor Window into the Question Bank
+  const handlePostFromEditorWindow = async (
+    draftedQuestions: Omit<BankQuestion, 'id' | 'createdAt' | 'updatedAt'>[]
+  ) => {
+    const result = questionBankStore.bulkAddQuestions(draftedQuestions);
+
+    // Best-effort sync to server / Supabase Question Bank API
+    try {
+      await fetch('/api/admin/questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bulk: true, questions: draftedQuestions }),
+      });
+    } catch {
+      // Local store already updated
+    }
+
+    refreshQuestions();
+    setIsEditorWindowOpen(false);
+    showNotification(
+      `Posted ${result.addedCount} ${result.addedCount === 1 ? 'question' : 'questions'} to the Question Bank${
+        result.duplicateCount > 0 ? ` (${result.duplicateCount} duplicate skipped)` : ''
+      }.`
+    );
+    return result;
   };
 
   // Delete single question
@@ -335,8 +335,8 @@ export const QuestionBankAdminView: React.FC = () => {
     );
   }
 
-  // If user is not authorized admin:
-  const isAuthorized = isServerAdmin === true || isAuthorizedAdmin(currentUser?.email);
+  // Strictly require dedicated server-side admin verification for Question Bank
+  const isAuthorized = isServerAdmin === true;
 
   if (!isAuthorized) {
     return (
@@ -370,11 +370,19 @@ export const QuestionBankAdminView: React.FC = () => {
                 <span className="font-mono font-bold text-slate-800">Superadmin Only</span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
-                <span className="text-slate-400 font-mono text-[11px]">Current Status:</span>
+                <span className="text-slate-400 font-mono text-[11px]">Question Bank Status:</span>
                 <span className="font-semibold text-rose-600">
-                  {currentUser ? `Signed in as ${currentUser.email}` : 'Not Signed In'}
+                  Locked &bull; Admin Email &amp; Password Required
                 </span>
               </div>
+              {currentUser && (
+                <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
+                  <span className="text-slate-400 font-mono text-[11px]">Site Session:</span>
+                  <span className="font-medium text-slate-700 truncate max-w-[190px]">
+                    {currentUser.email}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Feedback Alert */}
@@ -429,7 +437,7 @@ export const QuestionBankAdminView: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={isAdminLoggingIn || Boolean(socialLoading)}
+                disabled={isAdminLoggingIn}
                 className="w-full py-2.5 px-4 rounded-xl bg-[#E14D45] hover:bg-[#CC3F37] text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isAdminLoggingIn ? (
@@ -440,77 +448,30 @@ export const QuestionBankAdminView: React.FC = () => {
                 ) : (
                   <>
                     <Lock className="w-3.5 h-3.5" />
-                    <span>Sign In with Email &amp; Password</span>
+                    <span>Unlock Question Bank</span>
                   </>
                 )}
               </button>
             </form>
 
-            {/* Method 2: One-Tap Social Options (Google & Microsoft) */}
-            <div className="space-y-3 pt-2">
-              <div className="relative flex items-center justify-center">
-                <div className="border-t border-slate-200 w-full" />
-                <span className="bg-white px-3 text-[11px] text-slate-400 font-medium">
-                  Or One-Tap Login
-                </span>
-                <div className="border-t border-slate-200 w-full" />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handleAdminGoogleLogin}
-                  disabled={Boolean(socialLoading) || isAdminLoggingIn}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
-                  title="One-Tap Google Sign-In"
-                >
-                  {socialLoading === 'Google' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <GoogleIcon className="w-4 h-4" />
-                  )}
-                  <span>Google</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleAdminMicrosoftLogin}
-                  disabled={Boolean(socialLoading) || isAdminLoggingIn}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
-                  title="One-Tap Microsoft Sign-In"
-                >
-                  {socialLoading === 'Microsoft' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <MicrosoftIcon className="w-4 h-4" />
-                  )}
-                  <span>Microsoft</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center gap-3 pt-2">
-                {currentUser && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      authStore.logout();
-                      router.push('/login');
-                    }}
-                    className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Switch Account</span>
-                  </button>
-                )}
-
+            <div className="flex items-center justify-center gap-4 pt-2 border-t border-slate-100">
+              {currentUser && (
                 <Link
-                  href="/"
+                  href="/courses"
                   className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1"
                 >
-                  <span>Return to Home</span>
+                  <span>Go to Mock Tests</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
-              </div>
+              )}
+
+              <Link
+                href="/"
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1"
+              >
+                <span>Return to Home</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
         </main>
@@ -580,7 +541,17 @@ export const QuestionBankAdminView: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleLockQuestionBank}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  title="Lock Question Bank and require admin password again"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Lock Bank</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setIsImportOpen(true)}
@@ -592,14 +563,11 @@ export const QuestionBankAdminView: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditingQuestion(null);
-                    setIsEditorOpen(true);
-                  }}
+                  onClick={() => setIsEditorWindowOpen((prev) => !prev)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#E14D45] hover:bg-[#CC3F37] text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Add Question Manually</span>
+                  <span>{isEditorWindowOpen ? 'View Question List' : 'Write & Post Questions'}</span>
                 </button>
               </div>
             </div>
@@ -646,6 +614,14 @@ export const QuestionBankAdminView: React.FC = () => {
         {/* Question Management Workspace */}
         <section className="py-8">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            {isEditorWindowOpen ? (
+              <QuestionBankEditorWindow
+                existingSubjects={availableSubjects}
+                onCancel={() => setIsEditorWindowOpen(false)}
+                onPostQuestions={handlePostFromEditorWindow}
+              />
+            ) : (
+              <>
             {/* Filter & Search Bar */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
@@ -1021,6 +997,8 @@ export const QuestionBankAdminView: React.FC = () => {
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
         </section>
       </main>

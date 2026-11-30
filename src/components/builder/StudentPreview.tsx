@@ -644,10 +644,10 @@ export const StudentPreview: React.FC<StudentPreviewProps> = ({
                       <div className="p-3.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-900 space-y-2">
                         <div className="flex items-center gap-1.5 font-semibold text-amber-950">
                           <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>Status: Pending Teacher Evaluation</span>
+                          <span>Status: Pending Evaluation</span>
                         </div>
                         <p className="text-amber-800 leading-normal">
-                          Subjective answers are routed to the instructor&apos;s manual Grading Queue. Final marks will update once evaluated with rubric criteria.
+                          Subjective answers require manual evaluation against rubric criteria.
                         </p>
                         {canRevealExplanations && activeQuestion.sampleAnswer && (
                           <div className="pt-2 border-t border-amber-200/60">

@@ -5,27 +5,14 @@ const SESSION_KEY = 'prephub_auth_session';
 const USERS_KEY = 'prephub_registered_users';
 const AUTH_EVENT = 'prephub_auth_change';
 
-// Authorized Faculty Passkeys required to provision educator accounts
-export const AUTHORIZED_FACULTY_KEYS = ['FACULTY-2026', 'PREPHUB-FACULTY', 'PREPHUB-TEACHER'];
-
 export const DEMO_ADMIN: AuthUser = {
   id: 'usr-admin-01',
   name: 'Trilok Oswal (Admin)',
   email: 'trilokaswal260506@gmail.com',
-  role: 'teacher',
+  role: 'student',
   department: 'Question Bank Administration',
   avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
   createdAt: '2026-08-01T00:00:00Z',
-};
-
-export const DEMO_TEACHER: AuthUser = {
-  id: 'usr-teacher-01',
-  name: 'Dr. Sarah Jenkins',
-  email: 'sarah.jenkins@prephub.edu',
-  role: 'teacher',
-  department: 'Sciences & Applied Mathematics',
-  avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-  createdAt: '2026-08-15T09:00:00Z',
 };
 
 export const DEMO_STUDENT: AuthUser = {
@@ -48,12 +35,7 @@ export const DEMO_CREDENTIALS = {
   admin: {
     email: 'trilokaswal260506@gmail.com',
     password: 'password123',
-    role: 'teacher' as UserRole,
-  },
-  teacher: {
-    email: 'sarah.jenkins@prephub.edu',
-    password: 'password123',
-    role: 'teacher' as UserRole,
+    role: 'student' as UserRole,
   },
   student: {
     email: 'alex.rivera@prephub.edu',
@@ -73,10 +55,6 @@ const INITIAL_REGISTERED_USERS: StoredRegisteredUser[] = [
     passwordHash: 'password123',
   },
   {
-    ...DEMO_TEACHER,
-    passwordHash: 'password123',
-  },
-  {
     ...DEMO_STUDENT,
     passwordHash: 'password123',
   },
@@ -90,13 +68,10 @@ function syncCookies(session: AuthSession): void {
   if (!isBrowser()) return;
   try {
     if (session.isAuthenticated && session.user) {
-      const isSuperAdmin = session.user.email?.toLowerCase() === 'trilokaswal260506@gmail.com';
-      document.cookie = `prephub_role=${isSuperAdmin ? 'superadmin' : session.user.role}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = `prephub_role=${session.user.role}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `prephub_session_token=${session.user.id}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `prephub_user_name=${encodeURIComponent(session.user.name)}; path=/; max-age=604800; SameSite=Lax`;
-      if (isSuperAdmin) {
-        document.cookie = `prephub_admin_email=${session.user.email}; path=/; max-age=604800; SameSite=Lax`;
-      }
+      document.cookie = 'prephub_admin_email=; path=/; max-age=0; SameSite=Lax';
     } else {
       document.cookie = 'prephub_role=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'prephub_session_token=; path=/; max-age=0; SameSite=Lax';
@@ -178,18 +153,7 @@ export const authStore = {
         .eq('id', data.user.id)
         .maybeSingle();
 
-      const userRole: UserRole = ((profile?.role as UserRole) || (data.user.user_metadata?.role as UserRole) || 'student');
-
-      if (expectedRole && userRole !== expectedRole) {
-        if (userRole === 'teacher' && expectedRole === 'student') {
-          return {
-            success: false,
-            roleMismatch: true,
-            correctRole: 'teacher',
-            error: 'This account has an Educator role. Please sign in with student credentials.',
-          };
-        }
-      }
+      const userRole: UserRole = 'student';
 
       const authUser: AuthUser = {
         id: data.user.id,
@@ -248,18 +212,6 @@ export const authStore = {
   }): Promise<AuthResult> {
     if (!isSupabaseConfigured()) {
       return this.register(data);
-    }
-
-    if (data.role === 'teacher') {
-      const submittedKey = (data.facultyKey || '').trim().toUpperCase();
-      const isValidKey = AUTHORIZED_FACULTY_KEYS.some((k) => k === submittedKey);
-      if (!isValidKey) {
-        return {
-          success: false,
-          error:
-            'A valid Faculty Authorization Key is required to create an Educator account. (Authorized Key for preview: FACULTY-2026)',
-        };
-      }
     }
 
     try {
@@ -366,6 +318,9 @@ export const authStore = {
         provider,
         options: {
           redirectTo: callbackUrl,
+          ...(provider === 'google'
+            ? { queryParams: { prompt: 'select_account' } }
+            : {}),
         },
       });
 
@@ -375,9 +330,10 @@ export const authStore = {
 
       if (data?.url && typeof window !== 'undefined') {
         window.location.href = data.url;
+        return { success: true };
       }
 
-      return { success: true };
+      return { success: false, error: 'Unable to start Google sign-in. Please try again.' };
     } catch (err: any) {
       return { success: false, error: err.message || 'OAuth sign-in failed.' };
     }
@@ -514,25 +470,19 @@ export const authStore = {
     });
 
     if (found) {
-      // Check password if provided (optional for student portal; admin can log in with their password)
+      // Check password strictly when provided (and always require password for admin account)
       const isSuperAdmin = found.email.toLowerCase() === 'trilokaswal260506@gmail.com';
-      if (trimmedPassword && found.passwordHash !== trimmedPassword && trimmedPassword !== 'password123') {
+      if (isSuperAdmin && !trimmedPassword) {
+        return {
+          success: false,
+          error: 'Administrator password is required.',
+        };
+      }
+      if (password !== undefined && found.passwordHash !== trimmedPassword) {
         return {
           success: false,
           error: isSuperAdmin ? 'Incorrect administrator password.' : 'Incorrect password or access PIN. (Tip: Demo password is "password123")',
         };
-      }
-
-      // Role check: ensure student portal role consistency
-      if (expectedRole && found.role !== expectedRole) {
-        if (found.role === 'teacher' && expectedRole === 'student') {
-          return {
-            success: false,
-            roleMismatch: true,
-            correctRole: 'teacher',
-            error: 'This account has an Educator role. Please sign in with student credentials.',
-          };
-        }
       }
 
       const authUser: AuthUser = {
@@ -660,19 +610,6 @@ export const authStore = {
 
     if (trimmedPassword.length < 6) {
       return { success: false, error: 'Password must be at least 6 characters.' };
-    }
-
-    // Enforce authorization key for Teacher accounts to prevent unauthorized role escalation
-    if (data.role === 'teacher') {
-      const submittedKey = (data.facultyKey || '').trim().toUpperCase();
-      const isValidKey = AUTHORIZED_FACULTY_KEYS.some((k) => k === submittedKey);
-      if (!isValidKey) {
-        return {
-          success: false,
-          error:
-            'A valid Faculty Authorization Key is required to create an Educator account. (Authorized Key for preview: FACULTY-2026)',
-        };
-      }
     }
 
     const users = getStoredUsers();
@@ -848,15 +785,11 @@ export const authStore = {
         localStorage.setItem(SESSION_KEY, JSON.stringify(unauthenticatedSession));
         syncCookies(unauthenticatedSession);
         window.dispatchEvent(new Event(AUTH_EVENT));
+        void fetch('/api/admin/auth', { method: 'DELETE' }).catch(() => {});
       } catch (err) {
         console.warn('Failed to logout:', err);
       }
     }
-  },
-
-  loginAsDemoTeacher(): AuthUser {
-    this.login(DEMO_CREDENTIALS.teacher.email, DEMO_CREDENTIALS.teacher.password, 'teacher');
-    return DEMO_TEACHER;
   },
 
   loginAsDemoStudent(): AuthUser {

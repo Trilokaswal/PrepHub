@@ -12,28 +12,33 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { authStore, DEMO_CREDENTIALS } from '@/lib/authStore';
+import { authStore } from '@/lib/authStore';
 import { rateLimiter, sanitizeInput } from '@/lib/security/rateLimiter';
-import { UserRole, AuthUser } from '@/types';
+import { AuthUser } from '@/types';
 import { Modal } from '@/components/ui/Modal';
 import { PrepHubLogo } from '@/components/brand/PrepHubLogo';
 import { LoginReceptionIllustration } from './LoginReceptionIllustration';
-import { GoogleIcon, MicrosoftIcon, AppleIcon } from './SocialIcons';
+import { GoogleIcon } from './SocialIcons';
 
 export const LoginView: React.FC = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect') || '/courses';
-  const initialRole = (searchParams.get('role') as UserRole) || 'student';
+  const rawRedirect = searchParams.get('redirect') || '/courses';
+  const isSafeRelativePath = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//');
+  const redirectTarget =
+    isSafeRelativePath &&
+    !rawRedirect.startsWith('/admin') &&
+    !rawRedirect.startsWith('/question-bank')
+      ? rawRedirect
+      : '/courses';
 
-  const [role, setRole] = useState<UserRole>(initialRole);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [socialLoading, setSocialLoading] = useState<string | null>(null);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -83,8 +88,8 @@ export const LoginView: React.FC = () => {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
     const result = authStore.isSupabaseActive()
-      ? await authStore.loginWithSupabase(sanitizedEmail, password, role)
-      : authStore.login(sanitizedEmail, password, role);
+      ? await authStore.loginWithSupabase(sanitizedEmail, password)
+      : authStore.login(sanitizedEmail, password);
 
     if (!result.success) {
       const lockStatus = rateLimiter.recordFailedAttempt(sanitizedEmail);
@@ -101,56 +106,24 @@ export const LoginView: React.FC = () => {
     setSuccessMessage(`Welcome back, ${result.user?.name}!`);
     setIsLoading(false);
 
+    // Main Login always lands in the Mock Test section (/courses or safe non-admin redirect), never Question Bank
     setTimeout(() => {
-      if (result.user?.email?.toLowerCase() === 'trilokaswal260506@gmail.com') {
-        router.push('/admin/question-bank');
-      } else if (result.user?.role === 'teacher') {
-        router.push('/teacher');
-      } else {
-        router.push(redirectTarget);
-      }
+      router.push(redirectTarget);
     }, 500);
   };
 
-  // Direct 1-Click Social Sign-In (Google, Microsoft, Apple)
-  const handleSocialLogin = async (provider: 'Google' | 'Microsoft' | 'Apple') => {
+  // Google OAuth Sign-In (Student Mock Test access only; never logs into Admin Question Bank)
+  const handleGoogleLogin = async () => {
     setErrorMessage(null);
-    setSocialLoading(provider);
+    setSuccessMessage(null);
+    setIsGoogleLoading(true);
 
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
-    // Choose target account based on provider & current input
-    let targetEmail = DEMO_CREDENTIALS.student.email;
-    const inputEmail = email.trim().toLowerCase();
-
-    if (inputEmail === 'trilokaswal260506@gmail.com' || redirectTarget.includes('admin')) {
-      targetEmail = 'trilokaswal260506@gmail.com';
-    } else if (provider === 'Microsoft') {
-      targetEmail = DEMO_CREDENTIALS.student.email;
-    } else {
-      targetEmail = DEMO_CREDENTIALS.student.email;
-    }
-
-    const result = authStore.login(targetEmail, 'password123');
+    const result = await authStore.loginWithOAuth('google', redirectTarget);
 
     if (!result.success) {
-      setErrorMessage(`Failed to authenticate with ${provider}.`);
-      setSocialLoading(null);
-      return;
+      setErrorMessage(result.error || 'Failed to authenticate with Google.');
+      setIsGoogleLoading(false);
     }
-
-    setSuccessMessage(`One-Tap Sign-In with ${provider} successful! Welcome, ${result.user?.name}!`);
-    setSocialLoading(null);
-
-    setTimeout(() => {
-      if (result.user?.email?.toLowerCase() === 'trilokaswal260506@gmail.com') {
-        router.push(redirectTarget.includes('admin') ? redirectTarget : '/admin/question-bank');
-      } else if (result.user?.role === 'teacher') {
-        router.push('/teacher');
-      } else {
-        router.push(redirectTarget);
-      }
-    }, 450);
   };
 
   if (!isMounted) {
@@ -231,10 +204,10 @@ export const LoginView: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    href={activeUser.role === 'teacher' ? '/teacher' : '/courses'}
+                    href="/courses"
                     className="font-bold text-[#E14D45] hover:text-[#CC3F37] underline text-[11px]"
                   >
-                    Continue to {activeUser.role === 'teacher' ? 'Teacher Portal' : 'Courses'} &rarr;
+                    Continue to Mock Tests &rarr;
                   </Link>
                   <span className="text-slate-300">|</span>
                   <button
@@ -369,7 +342,7 @@ export const LoginView: React.FC = () => {
                 {/* Primary Button: Login Now (Pill styled with PrepHub theme) */}
                 <button
                   type="submit"
-                  disabled={isLoading || Boolean(socialLoading)}
+                  disabled={isLoading || isGoogleLoading}
                   className="w-full sm:w-auto sm:flex-1 py-3 px-8 rounded-full bg-[#E14D45] hover:bg-[#CC3F37] active:scale-[0.98] text-white font-bold text-sm shadow-md shadow-[#E14D45]/20 transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
@@ -392,46 +365,31 @@ export const LoginView: React.FC = () => {
               </div>
             </form>
 
-            {/* Social Log In Section: Google, Microsoft, Apple */}
+            {/* Google Sign-In Section */}
             <div className="space-y-4 pt-2">
               <div className="relative flex items-center justify-center">
                 <div className="border-t border-slate-200/80 w-full" />
                 <span className="bg-white px-3 text-xs text-slate-400 font-medium whitespace-nowrap">
-                  One-tap instant login
+                  Or continue with
                 </span>
                 <div className="border-t border-slate-200/80 w-full" />
               </div>
 
-              {/* One-Tap Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={() => handleSocialLogin('Google')}
-                  disabled={Boolean(socialLoading) || isLoading}
+                  onClick={handleGoogleLogin}
+                  disabled={isGoogleLoading || isLoading}
                   className="w-full py-2.5 px-4 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-2xs flex items-center justify-center gap-2.5 transition-all text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
-                  title="One-Tap Log In with Google"
+                  title="Sign in with Google"
+                  aria-label="Sign in with Google"
                 >
-                  {socialLoading === 'Google' ? (
+                  {isGoogleLoading ? (
                     <Loader2 className="w-4 h-4 text-slate-500 animate-spin" />
                   ) : (
                     <GoogleIcon className="w-4 h-4" />
                   )}
-                  <span>One-Tap Google</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSocialLogin('Microsoft')}
-                  disabled={Boolean(socialLoading) || isLoading}
-                  className="w-full py-2.5 px-4 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-2xs flex items-center justify-center gap-2.5 transition-all text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
-                  title="One-Tap Log In with Microsoft"
-                >
-                  {socialLoading === 'Microsoft' ? (
-                    <Loader2 className="w-4 h-4 text-slate-500 animate-spin" />
-                  ) : (
-                    <MicrosoftIcon className="w-4 h-4" />
-                  )}
-                  <span>One-Tap Microsoft</span>
+                  <span>Continue with Google</span>
                 </button>
               </div>
 
@@ -443,7 +401,6 @@ export const LoginView: React.FC = () => {
                   onClick={() => {
                     setEmail('alex.rivera@prephub.edu');
                     setPassword('password123');
-                    setRole('student');
                   }}
                   className="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium hover:bg-indigo-100 transition-colors cursor-pointer"
                 >

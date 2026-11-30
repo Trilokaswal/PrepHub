@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { AUTHORIZED_ADMIN_GMAIL, questionBankStore } from '@/lib/questionBankStore';
+import { questionBankStore } from '@/lib/questionBankStore';
+import { getVerifiedQuestionBankAdmin } from '@/lib/security/adminSession';
 import {
   parseJsonQuestions,
   parseCsvQuestions,
@@ -12,15 +12,8 @@ import {
 } from '@/lib/questionParser';
 
 async function verifyAdminSession() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || !user.email) {
-    return false;
-  }
-  return user.email.toLowerCase().trim() === AUTHORIZED_ADMIN_GMAIL.toLowerCase();
+  const { isAdmin } = await getVerifiedQuestionBankAdmin();
+  return isAdmin;
 }
 
 export async function POST(request: NextRequest) {

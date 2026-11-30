@@ -1,19 +1,23 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { AUTHORIZED_ADMIN_GMAIL, questionBankStore } from '@/lib/questionBankStore';
+import { questionBankStore } from '@/lib/questionBankStore';
+import { getVerifiedQuestionBankAdmin } from '@/lib/security/adminSession';
 
 async function verifyAdminSession() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || !user.email) {
-    return { isAdmin: false, user: null };
+  const { isAdmin } = await getVerifiedQuestionBankAdmin();
+  if (!isAdmin) {
+    return { isAdmin: false, user: null, supabase: null };
   }
 
-  const isAdmin = user.email.toLowerCase().trim() === AUTHORIZED_ADMIN_GMAIL.toLowerCase();
-  return { isAdmin, user, supabase };
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return { isAdmin: true, user: user || null, supabase };
+  } catch {
+    return { isAdmin: true, user: null, supabase: null };
+  }
 }
 
 export async function GET(request: NextRequest) {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   User,
   Mail,
@@ -13,25 +13,18 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  KeyRound,
-  ShieldCheck,
 } from 'lucide-react';
 import { authStore } from '@/lib/authStore';
 import { sanitizeInput, validatePasswordStrength, rateLimiter } from '@/lib/security/rateLimiter';
-import { UserRole } from '@/types';
 import { PrepHubLogo } from '@/components/brand/PrepHubLogo';
 
 export const RegisterView: React.FC = () => {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const initialRole = (searchParams.get('role') as UserRole) || 'student';
 
-  const [role, setRole] = useState<UserRole>(initialRole);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [facultyKey, setFacultyKey] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -66,11 +59,6 @@ export const RegisterView: React.FC = () => {
       return;
     }
 
-    if (role === 'teacher' && !facultyKey.trim()) {
-      setErrorMessage('Faculty Authorization Key is required for educator accounts.');
-      return;
-    }
-
     const lockout = rateLimiter.isLockedOut(trimmedEmail);
     if (lockout.locked) {
       setErrorMessage(`Too many registration attempts. Please wait ${lockout.remainingSeconds}s.`);
@@ -84,10 +72,8 @@ export const RegisterView: React.FC = () => {
       name: trimmedName,
       email: trimmedEmail,
       password: password.trim(),
-      role,
-      department: role === 'teacher' ? 'Faculty Department' : undefined,
-      gradeOrTarget: role === 'student' ? 'General Curriculum' : undefined,
-      facultyKey: role === 'teacher' ? facultyKey.trim() : undefined,
+      role: 'student' as const,
+      gradeOrTarget: 'General Curriculum',
     };
 
     const result = authStore.isSupabaseActive()
@@ -104,11 +90,7 @@ export const RegisterView: React.FC = () => {
     setIsLoading(false);
 
     setTimeout(() => {
-      if (role === 'teacher') {
-        router.push('/teacher');
-      } else {
-        router.push('/courses');
-      }
+      router.push('/courses');
     }, 700);
   };
 
@@ -183,7 +165,7 @@ export const RegisterView: React.FC = () => {
                   id="reg-name"
                   type="text"
                   required
-                  placeholder={role === 'teacher' ? 'e.g. Dr. Sarah Jenkins' : 'e.g. Full Name'}
+                  placeholder="e.g. Full Name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
@@ -247,40 +229,6 @@ export const RegisterView: React.FC = () => {
               </div>
             </div>
 
-            {/* Faculty Key for Teacher Role */}
-            {role === 'teacher' && (
-              <div className="space-y-1.5 text-left animate-in fade-in">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="reg-faculty-key"
-                    className="block text-xs font-semibold text-indigo-900 flex items-center gap-1.5"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#4F46E5]" />
-                    <span>Faculty Authorization Key</span>
-                  </label>
-                  <span className="text-[11px] text-indigo-600 font-mono">Key: FACULTY-2026</span>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <KeyRound className="w-4 h-4 text-indigo-500" />
-                  </div>
-                  <input
-                    id="reg-faculty-key"
-                    type="text"
-                    required
-                    placeholder="Enter institutional authorization key"
-                    value={facultyKey}
-                    onChange={(e) => setFacultyKey(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all font-mono"
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Required to prevent unauthorized role escalation. Authorized faculty key is
-                  provided by institution admin.
-                </p>
-              </div>
-            )}
-
             {/* Submit CTA */}
             <button
               type="submit"
@@ -294,7 +242,7 @@ export const RegisterView: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <span>Create {role === 'teacher' ? 'Educator Account' : 'Account'}</span>
+                  <span>Create Account</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -310,7 +258,7 @@ export const RegisterView: React.FC = () => {
 
       {/* Footer */}
       <footer className="py-4 text-center text-xs text-slate-400">
-        PrepHub &bull; Independent Student and Teacher Access
+        PrepHub &bull; Student Mock Test &amp; Practice Platform
       </footer>
     </div>
   );
