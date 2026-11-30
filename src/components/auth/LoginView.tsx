@@ -392,21 +392,6 @@ export const LoginView: React.FC = () => {
                   <span>Continue with Google</span>
                 </button>
               </div>
-
-              {/* Quick Preset Chips for Easy Testing */}
-              <div className="pt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
-                <span className="text-slate-400 font-mono">Demo:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('alex.rivera@prephub.edu');
-                    setPassword('password123');
-                  }}
-                  className="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium hover:bg-indigo-100 transition-colors cursor-pointer"
-                >
-                  Student Demo
-                </button>
-              </div>
             </div>
           </div>
 
@@ -426,14 +411,13 @@ export const LoginView: React.FC = () => {
       >
         <div className="space-y-4 text-xs text-slate-600">
           <p className="leading-relaxed">
-            In this local frontend prototype, accounts are stored in your browser session.
+            Use your registered email and password to sign in, or click{' '}
+            <span className="font-semibold text-slate-800">Continue with Google</span> to access your account directly with Google.
           </p>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-            <span className="font-semibold text-slate-800 block">Default Demo Passwords:</span>
-            <p className="font-mono text-slate-700">password123</p>
+            <span className="font-semibold text-slate-800 block">Need a new account?</span>
             <p className="text-[11px] text-slate-500">
-              Valid for <span className="font-medium text-slate-700">alex.rivera@prephub.edu</span> (Student) and{' '}
-              <span className="font-medium text-slate-700">sarah.jenkins@prephub.edu</span> (Educator).
+              Click <span className="font-medium text-slate-700">Create Account</span> to register with a real email address, or sign in with your Google account.
             </p>
           </div>
           <div className="flex justify-end pt-2">

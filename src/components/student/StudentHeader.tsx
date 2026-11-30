@@ -15,7 +15,10 @@ import {
   Target,
   Sparkles,
 } from 'lucide-react';
-import { authStore, DEMO_STUDENT } from '@/lib/authStore';
+import { authStore } from '@/lib/authStore';
+
+const DEFAULT_AVATAR_URL =
+  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
 import { AuthUser } from '@/types';
 import { Avatar } from '@/components/ui/Avatar';
 import { Modal } from '@/components/ui/Modal';
@@ -54,7 +57,7 @@ export const StudentHeader: React.FC = () => {
       if (user) {
         setEditName(user.name);
         setEditTarget(user.gradeOrTarget || 'General Curriculum');
-        setEditAvatarUrl(user.avatarUrl || DEMO_STUDENT.avatarUrl || '');
+        setEditAvatarUrl(user.avatarUrl || DEFAULT_AVATAR_URL);
       }
     };
 
@@ -91,7 +94,7 @@ export const StudentHeader: React.FC = () => {
     (currentUser?.course && currentUser?.branch
       ? `${currentUser.course} • ${currentUser.branch}`
       : 'General Curriculum');
-  const studentAvatar = currentUser?.avatarUrl || DEMO_STUDENT.avatarUrl;
+  const studentAvatar = currentUser?.avatarUrl || DEFAULT_AVATAR_URL;
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

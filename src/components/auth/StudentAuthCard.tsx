@@ -10,20 +10,14 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Phone,
-  Hash,
-  School,
-  Layers,
-  Sparkles,
   ArrowRight,
   AlertCircle,
   CheckCircle2,
   Loader2,
-  UserCheck,
 } from 'lucide-react';
-import { authStore, DEMO_CREDENTIALS } from '@/lib/authStore';
+import { authStore } from '@/lib/authStore';
 
-export type StudentAuthTab = 'signin' | 'register' | 'guest';
+export type StudentAuthTab = 'signin' | 'register';
 
 interface StudentAuthCardProps {
   initialTab?: StudentAuthTab;
@@ -59,25 +53,10 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
   const [regBranch, setRegBranch] = useState('');
   const [regCourse, setRegCourse] = useState('');
 
-  // Tab 3: Guest fields (all 6 mandatory!)
-  const [guestName, setGuestName] = useState('');
-  const [guestUniRoll, setGuestUniRoll] = useState('');
-  const [guestClassRoll, setGuestClassRoll] = useState('');
-  const [guestSection, setGuestSection] = useState('');
-  const [guestBranch, setGuestBranch] = useState('');
-  const [guestCourse, setGuestCourse] = useState('');
-
   // Shared state
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  // Demo fill helper
-  const handleFillDemoStudent = () => {
-    setIdentifier(DEMO_CREDENTIALS.student.email);
-    setSignInPassword(DEMO_CREDENTIALS.student.password);
-    setErrorMessage(null);
-  };
 
   const handleFinishAuth = (destination = '/student') => {
     if (onSuccessRedirect) {
@@ -99,7 +78,9 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
 
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    const result = authStore.login(identifier, signInPassword, 'student');
+    const result = authStore.isSupabaseActive()
+      ? await authStore.loginWithSupabase(identifier, signInPassword, 'student')
+      : authStore.login(identifier, signInPassword, 'student');
 
     if (!result.success) {
       setIsLoading(false);
@@ -143,11 +124,11 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
     setIsLoading(true);
     await new Promise((resolve) => setTimeout(resolve, 400));
 
-    const result = authStore.register({
+    const payload = {
       name,
       email,
       password,
-      role: 'student',
+      role: 'student' as const,
       universityRoll: uniRoll,
       classRoll,
       section,
@@ -155,7 +136,11 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
       course,
       gradeOrTarget: `${course} • ${branch}`,
       department: branch,
-    });
+    };
+
+    const result = authStore.isSupabaseActive()
+      ? await authStore.registerWithSupabase(payload)
+      : authStore.register(payload);
 
     if (!result.success) {
       setIsLoading(false);
@@ -164,53 +149,6 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
     }
 
     setSuccessMessage(`Account created! Welcome, ${result.user?.name}. Entering Student Portal...`);
-    setIsLoading(false);
-
-    setTimeout(() => {
-      handleFinishAuth('/student');
-    }, 500);
-  };
-
-  // 3. Submit Guest (Option C)
-  const handleGuest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    const name = guestName.trim();
-    const uniRoll = guestUniRoll.trim();
-    const classRoll = guestClassRoll.trim();
-    const section = guestSection.trim();
-    const branch = guestBranch.trim();
-    const course = guestCourse.trim();
-
-    // All 6 mandatory fields
-    if (!name) return setErrorMessage('Full Name is mandatory.');
-    if (!uniRoll) return setErrorMessage('University Roll Number is mandatory.');
-    if (!classRoll) return setErrorMessage('Class Roll Number is mandatory.');
-    if (!section) return setErrorMessage('Section is mandatory.');
-    if (!branch) return setErrorMessage('Branch is mandatory.');
-    if (!course) return setErrorMessage('Course is mandatory.');
-
-    setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const result = authStore.loginAsGuest({
-      name,
-      universityRoll: uniRoll,
-      classRoll,
-      section,
-      branch,
-      course,
-    });
-
-    if (!result.success) {
-      setIsLoading(false);
-      setErrorMessage(result.error || 'Unable to start guest candidate session.');
-      return;
-    }
-
-    setSuccessMessage(`Welcome, ${result.user?.name}! Loading Candidate Portal...`);
     setIsLoading(false);
 
     setTimeout(() => {
@@ -230,12 +168,12 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
           Student Portal
         </h2>
         <p className="text-xs text-slate-500 max-w-sm mx-auto">
-          Sign in, create an account, or enter directly as guest with your academic details.
+          Sign in or create a verified student account to access mock tests.
         </p>
       </div>
 
-      {/* Mode Navigation Tabs (3 Options) */}
-      <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1 border border-slate-200/80 mb-5">
+      {/* Mode Navigation Tabs (2 Options) */}
+      <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 border border-slate-200/80 mb-5">
         <button
           type="button"
           onClick={() => {
@@ -266,21 +204,6 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
         >
           New Account
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('guest');
-            setErrorMessage(null);
-            setSuccessMessage(null);
-          }}
-          className={`py-2 px-1 text-center text-xs font-semibold rounded-lg transition-all cursor-pointer truncate ${
-            activeTab === 'guest'
-              ? 'bg-white text-indigo-700 shadow-2xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Guest Access
-        </button>
       </div>
 
       {/* Error Banner */}
@@ -305,19 +228,19 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
       {activeTab === 'signin' && (
         <div className="space-y-4">
           <form onSubmit={handleSignIn} className="space-y-3.5 text-left">
-            {/* Email or Phone */}
+            {/* Email */}
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-slate-700">
-                Email or Phone Number
+                Email Address
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <Mail className="w-4 h-4" />
                 </div>
                 <input
-                  type="text"
+                  type="email"
                   required
-                  placeholder="alex.rivera@prephub.edu or 9876543210"
+                  placeholder="student@example.com"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
@@ -331,7 +254,6 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
                 <label className="block text-xs font-semibold text-slate-700">
                   Password
                 </label>
-                <span className="text-[11px] text-slate-400">Demo: password123</span>
               </div>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -542,136 +464,6 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
           </button>
         </form>
       )}
-
-      {/* =================================================================== */}
-      {/* OPTION C: GUEST ACCESS (MANDATORY ACADEMIC IDENTIFIERS)             */}
-      {/* =================================================================== */}
-      {activeTab === 'guest' && (
-        <form onSubmit={handleGuest} className="space-y-3.5 text-left">
-          {/* Guest Description Pill */}
-          <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-xl text-xs text-amber-900 leading-relaxed flex items-start gap-2">
-            <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              <strong>Quick Candidate Entry:</strong> No password required. Simply enter your university details to access mock tests immediately.
-            </span>
-          </div>
-
-          {/* Full Name */}
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-slate-700">
-              Full Name <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <User className="w-4 h-4" />
-              </div>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Jordan Taylor"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-          </div>
-
-          {/* University Roll & Class Roll */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-700">
-                University Roll No <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 2026-CS-108"
-                value={guestUniRoll}
-                onChange={(e) => setGuestUniRoll(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-700">
-                Class Roll No <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 15"
-                value={guestClassRoll}
-                onChange={(e) => setGuestClassRoll(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-          </div>
-
-          {/* Course, Branch & Section */}
-          <div className="grid grid-cols-3 gap-2">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-700">
-                Course <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. B.Tech"
-                value={guestCourse}
-                onChange={(e) => setGuestCourse(e.target.value)}
-                className="w-full px-2.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-700">
-                Branch <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. ECE"
-                value={guestBranch}
-                onChange={(e) => setGuestBranch(e.target.value)}
-                className="w-full px-2.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-700">
-                Section <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. B"
-                value={guestSection}
-                onChange={(e) => setGuestSection(e.target.value)}
-                className="w-full px-2.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:bg-white transition-all"
-              />
-            </div>
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Entering Candidate Portal...</span>
-              </>
-            ) : (
-              <>
-                <UserCheck className="w-4 h-4" />
-                <span>Enter as Student Candidate</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-      )}
-
-
     </div>
   );
 };

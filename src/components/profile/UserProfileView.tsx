@@ -36,7 +36,7 @@ import {
   FileText,
   Briefcase,
 } from 'lucide-react';
-import { authStore, DEMO_CREDENTIALS } from '@/lib/authStore';
+import { authStore } from '@/lib/authStore';
 import { getStoredAttempts, subscribeToAttempts, syncAttemptsFromSupabase } from '@/lib/attemptsStore';
 import { savedQuestionsStore, SavedQuestionItem } from '@/lib/savedQuestionsStore';
 import {

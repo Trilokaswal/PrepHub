@@ -15,31 +15,9 @@ export const DEMO_ADMIN: AuthUser = {
   createdAt: '2026-08-01T00:00:00Z',
 };
 
-export const DEMO_STUDENT: AuthUser = {
-  id: 'usr-student-01',
-  name: 'Alex Rivera',
-  email: 'alex.rivera@prephub.edu',
-  phone: '9876543210',
-  role: 'student',
-  universityRoll: '2026-CS-042',
-  classRoll: '42',
-  section: 'A',
-  branch: 'Computer Science & Engineering',
-  course: 'B.Tech',
-  gradeOrTarget: 'B.Tech • Computer Science',
-  avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-  createdAt: '2026-09-01T10:00:00Z',
-};
-
 export const DEMO_CREDENTIALS = {
   admin: {
     email: 'trilokaswal260506@gmail.com',
-    password: 'password123',
-    role: 'student' as UserRole,
-  },
-  student: {
-    email: 'alex.rivera@prephub.edu',
-    phone: '9876543210',
     password: 'password123',
     role: 'student' as UserRole,
   },
@@ -49,16 +27,7 @@ interface StoredRegisteredUser extends AuthUser {
   passwordHash: string;
 }
 
-const INITIAL_REGISTERED_USERS: StoredRegisteredUser[] = [
-  {
-    ...DEMO_ADMIN,
-    passwordHash: 'password123',
-  },
-  {
-    ...DEMO_STUDENT,
-    passwordHash: 'password123',
-  },
-];
+const INITIAL_REGISTERED_USERS: StoredRegisteredUser[] = [];
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined';
@@ -88,10 +57,14 @@ function getStoredUsers(): StoredRegisteredUser[] {
   try {
     const raw = localStorage.getItem(USERS_KEY);
     if (!raw) {
-      localStorage.setItem(USERS_KEY, JSON.stringify(INITIAL_REGISTERED_USERS));
       return INITIAL_REGISTERED_USERS;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw) as StoredRegisteredUser[];
+    return parsed.filter(
+      (u) =>
+        u.id !== 'usr-student-01' &&
+        u.email?.toLowerCase() !== 'alex.rivera@prephub.edu'
+    );
   } catch {
     return INITIAL_REGISTERED_USERS;
   }
@@ -125,7 +98,10 @@ export const authStore = {
     expectedRole?: UserRole
   ): Promise<AuthResult> {
     if (!isSupabaseConfigured()) {
-      return this.login(identifier, password, expectedRole);
+      return {
+        success: false,
+        error: 'Authentication service is not configured. Please sign in with a valid account.',
+      };
     }
 
     try {
@@ -136,10 +112,6 @@ export const authStore = {
       });
 
       if (error || !data.user) {
-        // If Supabase sign-in fails for authorized administrator, fall back to local admin verification
-        if (identifier.trim().toLowerCase() === 'trilokaswal260506@gmail.com') {
-          return this.login(identifier, password, expectedRole);
-        }
         return {
           success: false,
           error: error?.message || 'Invalid email or password.',
@@ -190,7 +162,10 @@ export const authStore = {
       return { success: true, user: authUser };
     } catch (err: any) {
       console.error('Supabase login error:', err);
-      return this.login(identifier, password, expectedRole);
+      return {
+        success: false,
+        error: err?.message || 'Authentication failed. Please check your credentials.',
+      };
     }
   },
 
@@ -211,7 +186,10 @@ export const authStore = {
     course?: string;
   }): Promise<AuthResult> {
     if (!isSupabaseConfigured()) {
-      return this.register(data);
+      return {
+        success: false,
+        error: 'Registration service is not configured.',
+      };
     }
 
     try {
@@ -297,7 +275,10 @@ export const authStore = {
       return { success: true, user: authUser };
     } catch (err: any) {
       console.error('Supabase registration error:', err);
-      return this.register(data);
+      return {
+        success: false,
+        error: err?.message || 'Registration failed. Please try again.',
+      };
     }
   },
 
@@ -427,6 +408,17 @@ export const authStore = {
       }
       const session = JSON.parse(raw) as AuthSession;
       if (session && session.isAuthenticated && session.user) {
+        if (
+          session.user.id === 'usr-student-01' ||
+          session.user.email?.toLowerCase() === 'alex.rivera@prephub.edu' ||
+          session.user.isGuest ||
+          session.user.id.startsWith('usr-guest-')
+        ) {
+          localStorage.removeItem(SESSION_KEY);
+          const unauthSession: AuthSession = { user: null, isAuthenticated: false };
+          syncCookies(unauthSession);
+          return unauthSession;
+        }
         syncCookies(session);
         return session;
       }
@@ -470,18 +462,11 @@ export const authStore = {
     });
 
     if (found) {
-      // Check password strictly when provided (and always require password for admin account)
-      const isSuperAdmin = found.email.toLowerCase() === 'trilokaswal260506@gmail.com';
-      if (isSuperAdmin && !trimmedPassword) {
+      // Require a non-empty matching password for all accounts
+      if (!trimmedPassword || found.passwordHash !== trimmedPassword) {
         return {
           success: false,
-          error: 'Administrator password is required.',
-        };
-      }
-      if (password !== undefined && found.passwordHash !== trimmedPassword) {
-        return {
-          success: false,
-          error: isSuperAdmin ? 'Incorrect administrator password.' : 'Incorrect password or access PIN. (Tip: Demo password is "password123")',
+          error: 'Invalid email or password.',
         };
       }
 
@@ -520,64 +505,10 @@ export const authStore = {
       return { success: true, user: authUser };
     }
 
-    // If student user not found in pre-seeded list, auto-provision student account with given identifier
-    const isEmail = normalizedId.includes('@');
-    const studentName = isEmail
-      ? normalizedId.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-      : `Student (${trimmedId.toUpperCase()})`;
-
-    const newStudentUser: StoredRegisteredUser = {
-      id: `usr-student-${Date.now()}`,
-      name: studentName,
-      email: isEmail ? normalizedId : `${trimmedId.toLowerCase().replace(/[^a-z0-9]/g, '') || 'candidate'}@prephub.edu`,
-      phone: digitsOnly.length >= 10 ? digitsOnly : undefined,
-      universityRoll: !isEmail ? trimmedId.toUpperCase() : undefined,
-      classRoll: !isEmail && /^\d+$/.test(trimmedId) ? trimmedId : undefined,
-      role: 'student',
-      branch: undefined,
-      course: undefined,
-      department: undefined,
-      gradeOrTarget: undefined,
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      createdAt: new Date().toISOString(),
-      passwordHash: trimmedPassword || 'password123',
+    return {
+      success: false,
+      error: 'No account found with those credentials. Please create an account or sign in with Google.',
     };
-
-    users.push(newStudentUser);
-    saveStoredUsers(users);
-
-    const authUser: AuthUser = {
-      id: newStudentUser.id,
-      name: newStudentUser.name,
-      email: newStudentUser.email,
-      phone: newStudentUser.phone,
-      role: newStudentUser.role,
-      department: newStudentUser.department,
-      gradeOrTarget: newStudentUser.gradeOrTarget,
-      universityRoll: newStudentUser.universityRoll,
-      classRoll: newStudentUser.classRoll,
-      branch: newStudentUser.branch,
-      course: newStudentUser.course,
-      avatarUrl: newStudentUser.avatarUrl,
-      createdAt: newStudentUser.createdAt,
-    };
-
-    const session: AuthSession = {
-      user: authUser,
-      isAuthenticated: true,
-    };
-
-    if (isBrowser()) {
-      try {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        syncCookies(session);
-        window.dispatchEvent(new Event(AUTH_EVENT));
-      } catch (err) {
-        console.warn('Failed to save session:', err);
-      }
-    }
-
-    return { success: true, user: authUser };
   },
 
   register(data: {
@@ -692,7 +623,7 @@ export const authStore = {
     return { success: true, user: authUser };
   },
 
-  loginAsGuest(data: {
+  loginAsGuest(_data: {
     name: string;
     universityRoll: string;
     classRoll: string;
@@ -700,69 +631,10 @@ export const authStore = {
     branch: string;
     course: string;
   }): AuthResult {
-    const trimmedName = data.name.trim();
-    const trimmedUniRoll = data.universityRoll.trim();
-    const trimmedClassRoll = data.classRoll.trim();
-    const trimmedSection = data.section.trim();
-    const trimmedBranch = data.branch.trim();
-    const trimmedCourse = data.course.trim();
-
-    // Verify all 6 mandatory guest fields
-    if (!trimmedName) {
-      return { success: false, error: 'Full Name is mandatory.' };
-    }
-    if (!trimmedUniRoll) {
-      return { success: false, error: 'University Roll Number is mandatory.' };
-    }
-    if (!trimmedClassRoll) {
-      return { success: false, error: 'Class Roll Number is mandatory.' };
-    }
-    if (!trimmedSection) {
-      return { success: false, error: 'Section is mandatory.' };
-    }
-    if (!trimmedBranch) {
-      return { success: false, error: 'Branch is mandatory.' };
-    }
-    if (!trimmedCourse) {
-      return { success: false, error: 'Course is mandatory.' };
-    }
-
-    const guestId = `usr-guest-${Date.now()}`;
-    const cleanEmail = `${trimmedName.toLowerCase().replace(/[^a-z0-9]/g, '.') || 'student'}@student.prephub.edu`;
-
-    const guestUser: AuthUser = {
-      id: guestId,
-      name: trimmedName,
-      email: cleanEmail,
-      role: 'student',
-      universityRoll: trimmedUniRoll,
-      classRoll: trimmedClassRoll,
-      section: trimmedSection,
-      branch: trimmedBranch,
-      course: trimmedCourse,
-      department: trimmedBranch,
-      gradeOrTarget: `${trimmedCourse} • ${trimmedBranch}`,
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      createdAt: new Date().toISOString(),
-      isGuest: true,
+    return {
+      success: false,
+      error: 'Guest access is disabled. Please sign in with a real account or Google.',
     };
-
-    const session: AuthSession = {
-      user: guestUser,
-      isAuthenticated: true,
-    };
-
-    if (isBrowser()) {
-      try {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        syncCookies(session);
-        window.dispatchEvent(new Event(AUTH_EVENT));
-      } catch (err) {
-        console.warn('Failed to save session:', err);
-      }
-    }
-
-    return { success: true, user: guestUser };
   },
 
   logout(): void {
@@ -790,11 +662,6 @@ export const authStore = {
         console.warn('Failed to logout:', err);
       }
     }
-  },
-
-  loginAsDemoStudent(): AuthUser {
-    this.login(DEMO_CREDENTIALS.student.email, DEMO_CREDENTIALS.student.password, 'student');
-    return DEMO_STUDENT;
   },
 
   requestPasswordResetCode(email: string): { success: boolean; code?: string; error?: string } {

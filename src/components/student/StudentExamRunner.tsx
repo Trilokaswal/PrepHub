@@ -26,7 +26,7 @@ import {
 import { getStoredTests, getStoredTestById } from '@/lib/testStore';
 import { addStudentAttempt } from '@/lib/attemptsStore';
 import { evaluateRandomMockTest } from '@/lib/mockTestEngine';
-import { authStore, DEMO_STUDENT } from '@/lib/authStore';
+import { authStore } from '@/lib/authStore';
 import { MockTest, Question, SubjectiveAnswerSubmission, TestCategory, EngineeringYear } from '@/types';
 import { Modal } from '@/components/ui/Modal';
 import { MathText } from '@/components/ui/MathText';
@@ -501,15 +501,15 @@ export const StudentExamRunner: React.FC<StudentExamRunnerProps> = ({ testId }) 
       clearInterval(timerIntervalRef.current);
     }
 
-    const currentUser = authStore.getCurrentUser() || DEMO_STUDENT;
-    const studentRollDisplay = currentUser.universityRoll || currentUser.classRoll || 'NA';
+    const currentUser = authStore.getCurrentUser();
+    const studentRollDisplay = currentUser?.universityRoll || currentUser?.classRoll || 'NA';
 
     // Zero-Trust Evaluation for Dynamic Question Bank Mock Tests
     if (testId.startsWith('mock-random-')) {
       const serverScorecard = evaluateRandomMockTest(testId, answers, {
-        name: currentUser.name,
+        name: currentUser?.name || 'Candidate',
         roll: studentRollDisplay,
-        email: currentUser.email,
+        email: currentUser?.email || '',
       });
       if (serverScorecard) {
         setScorecard({ ...serverScorecard, autoSubmitted });
@@ -756,7 +756,8 @@ export const StudentExamRunner: React.FC<StudentExamRunnerProps> = ({ testId }) 
 
     const newAttemptId = `attempt_${Date.now()}`;
     const submittedTime = new Date().toISOString();
-    const studentEmailDisplay = currentUser.email || 'student@prephub.in';
+    const studentEmailDisplay = currentUser?.email || '';
+    const studentNameDisplay = currentUser?.name || 'Candidate';
 
     const attemptRecord = {
       id: newAttemptId,
@@ -765,7 +766,7 @@ export const StudentExamRunner: React.FC<StudentExamRunnerProps> = ({ testId }) 
       subject: test.subject,
       testCategory: test.testCategory,
       targetYear: test.targetYear,
-      studentName: currentUser.name,
+      studentName: studentNameDisplay,
       studentRoll: studentRollDisplay,
       studentEmail: studentEmailDisplay,
       submittedAt: submittedTime,
@@ -786,7 +787,7 @@ export const StudentExamRunner: React.FC<StudentExamRunnerProps> = ({ testId }) 
       targetYear: test.targetYear,
       topicName: test.topicName,
       subjectsIncluded: test.subjectsIncluded,
-      studentName: currentUser.name,
+      studentName: studentNameDisplay,
       studentRoll: studentRollDisplay,
       submittedAt: submittedTime,
       score: finalMarks,
